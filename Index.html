@@ -1088,4 +1088,719 @@ SCREENS.cLvlBuild = () => {
   <div class="btns"><button class="btn gold block" data-a="lvSave">Save ladder</button></div>`;
 };
 
-// ---- PART 1 ENDS HERE. Paste Part 2 directly below. ----
+// Categories
+SCREENS.cCat = () => `${head('New category', 'Categories group your exercises.', gb('create'))}
+  <div class="row"><input id="catNew" placeholder="e.g. Flexibility"><button class="btn gold" data-a="catAdd">Add</button></div>
+  <h2>Current</h2>
+  <div class="list">${S.categories.map(c => `<div class="card row"><b style="flex:1">${h(c)}</b><button class="btn danger sm" data-a="catDel" data-id="${h(c)}">Delete</button></div>`).join('')}</div>`;
+
+// ---------- Library ----------
+SCREENS.library = () => {
+  if (!ui.libTab) return `${head('Library', 'Everything you have built.')}
+    <div class="tiles one">
+      <button class="tile" data-a="libTab" data-id="ex"><b>Exercises</b><span>${S.exercises.length} exercises across ${S.categories.length} categories</span></button>
+      <button class="tile" data-a="libTab" data-id="wk"><b>Workouts</b><span>${S.workouts.length} saved</span></button>
+      <button class="tile" data-a="libTab" data-id="cat"><b>Categories</b><span>${S.categories.length} groups</span></button>
+    </div>`;
+  const back = `<button class="btn ghost sm" data-a="libBack">‹ Back</button>`;
+  if (ui.libTab === 'wk') return `${head('Workouts', null, back)}
+    <button class="btn gold block" data-a="newWk" style="margin-bottom:12px">New workout</button>
+    <div class="list">${S.workouts.map(w => `<div class="card"><div class="row"><b style="flex:1">${h(w.name)}</b><span class="pill">${w.items.length} exercise${w.items.length === 1 ? '' : 's'}</span></div>
+      <div class="meta" style="margin-top:6px">${w.items.map(id => h(getEx(id) ? getEx(id).name : '')).filter(Boolean).join(' · ')}</div>
+      <div class="btns"><button class="btn sm" data-a="useWk" data-id="${w.id}">Use in Start Workout</button><button class="btn danger sm" data-a="wkDel" data-id="${w.id}">Delete</button></div></div>`).join('') || '<p class="sub">No workouts yet.</p>'}</div>`;
+  if (ui.libTab === 'cat') return `${head('Categories', 'Tap a category to see its exercises.', back)}
+    <div class="tiles">${S.categories.map(c => `<button class="tile" data-a="libCat" data-id="${h(c)}"><b>${h(c)}</b><span>${S.exercises.filter(e => e.category === c).length} exercises</span></button>`).join('')}</div>`;
+  return `${head('Exercises', 'Browse exercises by category.', back)}${picker('exOpen')}`;
+};
+SCREENS.exDetail = () => {
+  const e = getEx(ui.arg); if (!e) return SCREENS.library();
+  const dBack = `<button class="btn ghost sm" data-a="dBack">‹ Back</button>`;
+  return `${head(h(e.name), h(e.category) + ' · ' + trackLabel(e), dBack)}
+  <div style="display:flex;flex-wrap:wrap;gap:6px">
+    ${e.slots > 1 ? `<span class="pill">${e.slots} sets</span>` : ''}
+    ${e.reps.length ? `<span class="pill">${e.reps.join(' / ')} reps</span>` : ''}
+    ${e.addWeight ? '<span class="pill">Weight</span>' : ''}
+    ${e.cardioFields.map(f => `<span class="pill">${CARDIO[f]}</span>`).join('')}
+  </div>
+  <h2>Progressions</h2>
+  <div class="list">${e.variations.map(v => `<div class="card"><b>${h(v.name)}</b><div class="meta">${v.configs.length} configuration(s)</div></div>`).join('') || '<p class="sub">None yet.</p>'}</div>
+  <h2>Configurations</h2>
+  <div class="list">${e.configs.map(c => `<div class="card"><b>${h(c.name)}</b><div class="meta">${c.options.map(o => h(o.name)).join(' · ')}</div></div>`).join('') || '<p class="sub">None yet.</p>'}</div>
+  <h2>Levels</h2>
+  <div class="list">${e.ladders.map(l => `<div class="card"><b>${h(l.name)}</b><div class="meta">${SYSTEMS[l.system].name} · ${h(measureTitle(l.measure))} · ${l.levels.length} level(s)</div></div>`).join('') || '<p class="sub">None yet.</p>'}</div>
+  <h2>Add to this exercise</h2>
+  <div class="tiles">
+    <button class="tile" data-a="go" data-s="cVar" data-arg="${e.id}" data-tab="library"><b>Progression</b><span>Easier or harder step</span></button>
+    <button class="tile" data-a="go" data-s="exCfgs" data-arg="${e.id}" data-tab="library"><b>Configuration</b><span>Setup options</span></button>
+    <button class="tile" data-a="go" data-s="cLvl" data-arg="${e.id}" data-tab="library"><b>Level</b><span>Ladders to progress</span></button>
+  </div>
+  <div class="btns"><button class="btn danger block" data-a="exDel" data-id="${e.id}">Delete exercise</button></div>`;
+};
+
+// ---------- History ----------
+function sessDetail(s) {
+  const e = s.env || {};
+  const env = [e.sleep !== '' && e.sleep != null ? 'Sleep ' + e.sleep + 'h' : '', e.bed !== '' && e.bed != null ? 'Bed ' + tFmt(e.bed) : '', e.wake !== '' && e.wake != null ? 'Woke ' + tFmt(e.wake) : '', e.tempC !== '' && e.tempC != null ? e.tempC + ' °C' : '', e.humidity !== '' && e.humidity != null ? e.humidity + '% humidity' : ''].filter(Boolean).join(' · ');
+  return (env ? `<div class="meta" style="margin:10px 0">${h(env)}</div>` : '') + s.entries.map(en => {
+    const ex = getEx(en.exId);
+    return `<div class="slot"><b style="font-size:13px">${h(ex ? ex.name : 'Deleted exercise')}</b>${en.sets.map(st => `<div class="meta">· ${h(setLine(st, s.unit))}</div>`).join('') || '<div class="meta">No sets</div>'}</div>`;
+  }).join('') || '<p class="meta">No exercises.</p>';
+}
+SCREENS.history = () => {
+  const list = S.sessions.slice().sort((a, b) => a.startedAt < b.startedAt ? 1 : -1);
+  return `${head('History')}
+  ${list.map(s => {
+    const n = s.entries.reduce((a, en) => a + en.sets.length, 0), open = ui.hOpen === s.id;
+    return `<div class="card">
+      <div class="row"><div style="flex:1"><b>${h(s.name)}</b><div class="meta">${dtShort(s.startedAt)} · ${s.unit} · ${n} sets</div></div><span class="pill ${s.status === 'active' ? 'gold' : ''}">${s.status === 'active' ? 'In progress' : 'Done'}</span></div>
+      <div class="btns"><button class="btn sm" data-a="hOpen" data-id="${s.id}">${open ? 'Hide' : 'Details'}</button><button class="btn danger sm" data-a="sessDel" data-id="${s.id}">Delete</button></div>
+      ${open ? sessDetail(s) : ''}
+    </div>`;
+  }).join('') || '<p class="sub">No sessions yet.</p>'}
+  <details><summary>Audit log</summary>${S.audit.slice().reverse().slice(0, 200).map(a => `<div class="setrow"><span>${new Date(a.ts).toLocaleString()} · ${h(a.action)} ${h(a.detail)}</span></div>`).join('') || '<p class="meta">Nothing yet.</p>'}</details>`;
+};
+
+// ---------- More ----------
+SCREENS.more = () => `${head('More')}
+  <div class="list">
+    <button class="item" data-a="go" data-s="body"><b>Body weight</b><span>One entry per date</span></button>
+    <button class="item" data-a="go" data-s="analytics"><b>Analytics</b><span>Trends, records, and what they relate to</span></button>
+    <button class="item" data-a="go" data-s="settings"><b>Settings</b><span>Theme, Google Sheets export, and backup</span></button>
+  </div>`;
+SCREENS.body = () => `${head('Body weight', 'One entry per date. Saving the same date again overwrites it.', gb('more'))}
+  <div class="card">
+    <div class="g2">
+      <div><label>Date</label><input id="bwDate" type="date" value="${dateKey(new Date())}"></div>
+      <div><label>Weight</label><input id="bwVal" type="number" inputmode="decimal" step="0.1" min="0"></div>
+    </div>
+    <label>Unit</label><select id="bwUnit"><option>kg</option><option>lb</option></select>
+    <div class="btns"><button class="btn gold block" data-a="bwSave">Save entry</button></div>
+  </div>
+  <h2>Entries</h2>
+  <div class="list">${S.bodyWeight.slice().sort((a, b) => a.date < b.date ? 1 : -1).map(b => `<div class="card row"><div style="flex:1"><b>${b.date}</b><div class="meta">${b.entered} ${b.unit}</div></div><button class="btn danger sm" data-a="bwDel" data-id="${b.date}">Delete</button></div>`).join('') || '<p class="sub">No entries yet.</p>'}</div>`;
+
+// ---------- Analytics ----------
+const repsVal = st => st.reps !== '' ? st.reps : (typeof st.ok === 'boolean' ? (st.ok ? 1 : 0) : null);
+function metricVal(st, metric) {
+  let v = null;
+  if (metric === 'load') v = st.loadKg !== '' ? st.loadKg : null;
+  else if (metric === 'reps') v = repsVal(st);
+  else if (metric === 'time') v = st.seconds !== '' ? st.seconds : null;
+  else v = (st.reps !== '' && st.loadKg !== '') ? st.reps * st.loadKg : null;
+  return v;
+}
+function svgChart(vals, labels) {
+  if (vals.length < 2) return '<p class="sub" style="margin:0">Log at least two sessions with this exercise to see a trend.</p>';
+  const W = 560, H = 180, P = 22;
+  const mn = Math.min(...vals), mx = Math.max(...vals), span = (mx - mn) || 1;
+  const xs = vals.map((_, i) => P + i * (W - 2 * P) / (vals.length - 1));
+  const ys = vals.map(v => H - P - (v - mn) / span * (H - 2 * P));
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart">
+    <polyline fill="none" stroke="currentColor" stroke-width="2" points="${xs.map((x, i) => x + ',' + ys[i]).join(' ')}"/>
+    ${xs.map((x, i) => `<circle cx="${x}" cy="${ys[i]}" r="4" fill="currentColor"></circle>`).join('')}
+    <text x="4" y="14" fill="currentColor" font-size="12">max ${mx}</text>
+    <text x="4" y="${H - 4}" fill="currentColor" font-size="12">min ${mn}</text></svg>
+    <div class="meta" style="display:flex;justify-content:space-between"><span>${h(labels[0])}</span><span>${h(labels[labels.length - 1])}</span></div>`;
+}
+function pearson(xs, ys) {
+  const n = xs.length; if (n < 3) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n; i++) { num += (xs[i] - mx) * (ys[i] - my); dx += (xs[i] - mx) ** 2; dy += (ys[i] - my) ** 2; }
+  if (dx === 0 || dy === 0) return null;
+  return num / Math.sqrt(dx * dy);
+}
+function describeR(r) {
+  const a = Math.abs(r), strength = a < 0.3 ? 'Weak' : a < 0.6 ? 'Moderate' : 'Strong';
+  return `${strength} ${r >= 0 ? 'positive' : 'negative'} link: ${r >= 0 ? 'higher values tend to go with higher volume' : 'higher values tend to go with lower volume'}.`;
+}
+SCREENS.analytics = () => {
+  const withSets = S.exercises.filter(e => allSets().some(x => x.en.exId === e.id));
+  if (!withSets.length) return `${head('Analytics', null, gb('more'))}<p class="sub">Log a few sets first. Charts appear here.</p>`;
+  const exId = withSets.some(e => e.id === ui.an.ex) ? ui.an.ex : withSets[0].id;
+  ui.an.ex = exId;
+  const {metric, unit, fac} = ui.an;
+  const kgMetric = metric === 'load' || metric === 'vol';
+  const bySess = {};
+  allSets().filter(x => x.en.exId === exId).forEach(({s, st}) => {
+    const v = metricVal(st, metric); if (v === null) return;
+    const p = bySess[s.id] || (bySess[s.id] = {date: s.startedAt, vals: []});
+    p.vals.push(v);
+  });
+  const pts = Object.values(bySess).map(p => ({date: p.date, v: metric === 'vol' ? p.vals.reduce((a, b) => a + b, 0) : Math.max(...p.vals)})).sort((a, b) => a.date < b.date ? -1 : 1);
+  const conv = v => kgMetric ? r2(fromKg(v, unit)) : r2(v);
+  const chart = svgChart(pts.map(p => conv(p.v)), pts.map(p => new Date(p.date).toLocaleDateString()));
+  const rows = allSets().filter(x => x.en.exId === exId).map(x => x.st);
+  const bestLoad = Math.max(-1, ...rows.filter(s => s.loadKg !== '').map(s => s.loadKg));
+  const bestReps = Math.max(-1, ...rows.map(repsVal).filter(v => v !== null));
+  const bestTime = Math.max(-1, ...rows.filter(s => s.seconds !== '').map(s => s.seconds));
+  const prs = [bestLoad >= 0 ? 'Best load ' + fmtLoad(bestLoad, unit) : '', bestReps >= 0 ? 'Most reps or successes ' + bestReps : '', bestTime >= 0 ? 'Longest time ' + fmtSec(bestTime) : ''].filter(Boolean);
+  const xs = [], ys = [];
+  S.sessions.filter(s => s.status === 'done').forEach(s => {
+    const xv = fac === 'bodyWeightKg' ? s.bodyWeightKg : (s.env || {})[fac];
+    if (xv === '' || xv == null) return;
+    let vol = 0, any = false;
+    s.entries.forEach(en => en.sets.forEach(st => { if (st.reps !== '' && st.loadKg !== '') { vol += st.reps * st.loadKg; any = true; } }));
+    if (!any) return;
+    xs.push(+xv); ys.push(r2(vol));
+  });
+  const r = pearson(xs, ys);
+  const facNames = {sleep:'Sleep (h)', tempC:'Temperature (°C)', humidity:'Humidity (%)', bodyWeightKg:'Body weight (kg)'};
+  const corrText = xs.length < 3
+    ? `<p class="sub" style="margin:0">Need at least 3 finished sessions with this value and loaded sets. Found ${xs.length}.</p>`
+    : `<p style="margin:0 0 6px">Across ${xs.length} finished sessions, ${facNames[fac]} and total volume give r = <b>${r === null ? 'n/a' : r2(r)}</b>.</p><p class="meta" style="margin:0">${r === null ? 'No variation in the data to compare.' : describeR(r)} r runs from −1 to 1. This shows a pattern, not a cause.</p>`;
+  return `${head('Analytics', null, gb('more'))}
+  <div class="card">
+    <label>Exercise</label>
+    <select data-ch="anSet" data-f="ex">${withSets.map(e => `<option value="${e.id}" ${e.id === exId ? 'selected' : ''}>${h(e.name)}</option>`).join('')}</select>
+    <div class="g2">
+      <div><label>Measure</label><select data-ch="anSet" data-f="metric">
+        <option value="load" ${metric === 'load' ? 'selected' : ''}>Best load</option>
+        <option value="reps" ${metric === 'reps' ? 'selected' : ''}>Best reps or successes</option>
+        <option value="time" ${metric === 'time' ? 'selected' : ''}>Best duration</option>
+        <option value="vol" ${metric === 'vol' ? 'selected' : ''}>Volume per session</option></select></div>
+      <div><label>Show weight in</label><select data-ch="anSet" data-f="unit"><option value="kg" ${unit === 'kg' ? 'selected' : ''}>kg</option><option value="lb" ${unit === 'lb' ? 'selected' : ''}>lb</option></select></div>
+    </div>
+  </div>
+  <div class="card">${chart}</div>
+  <h2>Records</h2>
+  <div class="card">${prs.map(p => `<div class="setrow"><span>${h(p)}</span></div>`).join('') || '<p class="meta" style="margin:0">No records yet.</p>'}</div>
+  <h2>Relation with session volume</h2>
+  <div class="card">
+    <label>Factor</label>
+    <select data-ch="anSet" data-f="fac">${Object.entries(facNames).map(([k, n]) => `<option value="${k}" ${fac === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <div style="margin-top:12px;font-size:14px">${corrText}</div>
+  </div>`;
+};
+
+// ---------- Settings ----------
+SCREENS.settings = () => {
+  const t = S.settings.theme;
+  return `${head('Settings', null, gb('more'))}
+  <h2>Theme</h2>
+  <div class="card">
+    <p class="sub">Starts on the SMP brand kit. Pick a preset, or enter your own HEX codes.</p>
+    <div class="g2">
+      <button class="tile ${S.settings.preset === 'smp' ? 'on' : ''}" data-a="thPreset" data-id="smp"><b>SMP brand kit</b><span>Default</span></button>
+      <button class="tile ${S.settings.preset === 'ivory' ? 'on' : ''}" data-a="thPreset" data-id="ivory"><b>Ivory light</b><span>Light background</span></button>
+    </div>
+    <div class="g3" style="margin-top:12px">
+      <div><label>Primary</label><input id="th_p" maxlength="7" value="${h(t.primary)}"></div>
+      <div><label>Secondary</label><input id="th_s" maxlength="7" value="${h(t.secondary)}"></div>
+      <div><label>Accent</label><input id="th_a" maxlength="7" value="${h(t.accent)}"></div>
+    </div>
+    <div class="btns"><button class="btn gold" data-a="thApply">Apply custom colours</button><button class="btn ghost" data-a="thReset">Reset to SMP</button></div>
+    <label>Background image (optional)</label>
+    <input type="file" accept="image/*" data-ch="bgFile">
+    <div class="btns"><button class="btn ghost sm" data-a="bgRemove">Remove background</button></div>
+  </div>
+  <h2>Google Sheets export</h2>
+  <div class="card">
+    <p class="sub">One-way and on demand. Each export overwrites six tabs. The sheet is never read back into the app.</p>
+    <label>Apps Script Web app URL</label><input id="shUrl" value="${h(S.settings.sheetUrl)}" autocomplete="off">
+    <label>Secret password</label><input id="shSecret" type="password" value="${h(S.settings.secret)}" autocomplete="off">
+    <div class="btns"><button class="btn" data-a="shSave">Save</button><button class="btn gold" data-a="shExport">Export now</button></div>
+    <div class="meta" style="margin-top:10px">${S.settings.lastExport ? 'Last export: ' + new Date(S.settings.lastExport).toLocaleString() : 'Not exported yet.'}</div>
+  </div>
+  <h2>Backup</h2>
+  <div class="card">
+    <p class="sub">The zip holds all your data and your background image. It is the complete copy.</p>
+    <div class="btns"><button class="btn gold block" data-a="bkDown">Download backup (.zip)</button></div>
+    <label>Restore from a backup</label>
+    <input type="file" accept=".zip" data-ch="bkRestore">
+    <p class="warn">Restoring replaces everything on this phone.</p>
+  </div>`;
+};
+
+// ---------- Google Sheets and backup ----------
+function buildTabs() {
+  const cell = v => (typeof v === 'string' && /^[=+\-@]/.test(v)) ? "'" + v : (v == null ? '' : v);
+  const row = a => a.map(cell);
+  const sessions = [row(['session_id','name','started_at','ended_at','status','unit','body_weight_kg','body_weight_date','sleep_h','bed','wake','temp_c','humidity_pct','sets_count'])];
+  S.sessions.forEach(s => {
+    const e = s.env || {};
+    sessions.push(row([s.id, s.name, s.startedAt, s.endedAt || '', s.status, s.unit, s.bodyWeightKg, s.bodyWeightDate || '', e.sleep ?? '', e.bed !== '' && e.bed != null ? tFmt(e.bed) : '', e.wake !== '' && e.wake != null ? tFmt(e.wake) : '', e.tempC ?? '', e.humidity ?? '', s.entries.reduce((a, en) => a + en.sets.length, 0)]));
+  });
+  const exercises = [row(['exercise_id','name','category','tracking','cardio','slots','reps_plan','add_weight','cardio_fields','progressions','configurations','ladders'])];
+  S.exercises.forEach(ex => {
+    const cfgs = [ex, ...ex.variations].map(t => (t.configs || []).map(c => `${t === ex ? '' : t.name + ' → '}${c.name}: ${c.options.map(o => o.name).join(' / ')}`)).flat();
+    const lads = ex.ladders.map(l => `${l.name} (${SYSTEMS[l.system].name}, ${l.levels.length} levels)`);
+    exercises.push(row([ex.id, ex.name, ex.category, TYPES[ex.tracking].name, ex.cardio ? 'yes' : 'no', ex.slots, ex.reps.join('; '), ex.addWeight ? 'yes' : 'no', ex.cardioFields.map(f => CARDIO[f]).join('; '), ex.variations.map(v => v.name).join('; '), cfgs.join('; '), lads.join('; ')]));
+  });
+  const sets = [row(['set_id','session_id','timestamp','exercise','slot','progression','ladder','tracking','reps','held','load_kg','seconds','distance_km','speed_kmh'])];
+  allSets().forEach(({s, en, st}) => {
+    const ex = getEx(en.exId), vr = ex ? getVar(ex, st.vid) : null, lad = ex ? ladderOf(ex, st.lid) : null;
+    sets.push(row([st.id, s.id, st.ts, ex ? ex.name : '', st.slot + 1, vr ? vr.name : '', lad ? lad.name : '', ex ? TYPES[ex.tracking].name : '', st.reps, typeof st.ok === 'boolean' ? (st.ok ? 'yes' : 'no') : '', st.loadKg, st.seconds, st.distanceKm, st.speedKmh]));
+  });
+  const bw = [row(['date','kg','entered','unit'])];
+  S.bodyWeight.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(b => bw.push(row([b.date, b.kg, b.entered, b.unit])));
+  const prog = [row(['exercise','ladder','system','measure','level','level_name','progression','step','target','scope','slots_at_this_step'])];
+  S.exercises.forEach(ex => ex.ladders.forEach(lad => lad.levels.forEach((lv, i) => lv.steps.forEach((st, j) => {
+    const slots = [];
+    for (let k = 0; k < ex.slots; k++) { const p = getProg(lad.id, k); if (p.l === i && p.m === j) slots.push(k + 1); }
+    prog.push(row([ex.name, lad.name, SYSTEMS[lad.system].name, measureTitle(lad.measure), i + 1, lv.name, vidName(ex, lv.vid), j + 1, stepText(lad, st), SCOPE[st.scope].name, slots.join(', ')]));
+  }))));
+  const info = [row(['item','value']), row(['exported_at', new Date().toISOString()]), row(['app','GainzTracker']),
+    row(['sessions', S.sessions.length]), row(['exercises', S.exercises.length]), row(['sets', allSets().length]),
+    row(['note','Each export overwrites these tabs. The JSON backup is the complete copy.'])];
+  return {'Sessions': sessions, 'Exercises': exercises, 'Sets': sets, 'Body weight': bw, 'Progression': prog, 'Export info': info};
+}
+async function exportSheets() {
+  if (!S.settings.sheetUrl || !S.settings.secret) return toast('Save the Web app URL and secret first.');
+  try {
+    const res = await fetch(S.settings.sheetUrl, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({secret: S.settings.secret, tabs: buildTabs()})});
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error || 'Export failed');
+    S.settings.lastExport = new Date().toISOString(); save();
+    toast('Exported. Six tabs were overwritten.');
+    rerender();
+  } catch (e) { toast('Export failed: ' + e.message + '. Your phone data is unchanged.'); }
+}
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function downloadBackup() {
+  try {
+    const zip = new JSZip();
+    zip.file('data.json', JSON.stringify({app: 'GainzTracker', format: 3, exportedAt: new Date().toISOString(), state: S}, null, 2));
+    const ids = new Set();
+    if (S.settings.bgBlob) ids.add(S.settings.bgBlob);
+    S.exercises.forEach(e => {
+      [e, ...e.variations].forEach(t => (t.configs || []).forEach(c => c.options.forEach(o => { if (o.photoId) ids.add(o.photoId); })));
+    });
+    for (const id of ids) { const b = await DB.getBlob(id); if (b) zip.file('images/' + id + '.jpg', b); }
+    const blob = await zip.generateAsync({type: 'blob'});
+    download(blob, 'gainztracker-backup-' + dateKey(new Date()) + '.zip');
+  } catch (e) { toast('Backup failed: ' + e.message); }
+}
+async function restoreBackup(file) {
+  if (!file) return;
+  ask('Restore replaces all data on this phone. Continue?', 'Restore', async () => {
+    try {
+      const zip = await JSZip.loadAsync(file);
+      const data = JSON.parse(await zip.file('data.json').async('string'));
+      if (!data.state) throw new Error('Not a GainzTracker backup');
+      for (const name of Object.keys(zip.files)) {
+        if (name.startsWith('images/') && !zip.files[name].dir) {
+          const id = name.slice(7).replace(/\.jpg$/, '');
+          await DB.putBlob(id, await zip.files[name].async('blob'));
+        }
+      }
+      S = Object.assign(DEFAULTS(), data.state);
+      normalizeState();
+      await DB.set('state2', S);
+      applyTheme(); await applyBg(); go('start');
+      toast('Backup restored.');
+    } catch (e) { toast('Restore failed: ' + e.message); }
+  });
+}
+
+// ---------- Actions ----------
+async function act(a, d, el) {
+  switch (a) {
+    case 'tab': ui.libTab = ''; ui.pcat = ''; return go(d.t);
+    case 'go': return go(d.s, d.arg || '', d.tab || '');
+    case 'clearArg': ui.arg = ''; ui.newOpen = false; ui.editVar = null; ui.vals = {}; ui.info = {}; return render();
+    case 'info': ui.info[d.k] = !ui.info[d.k]; return rerender();
+    case 'yes': { const f = ui.pending; ui.pending = null; ui.sheet = null; if (f) await f(); return render(); }
+    case 'closeSheet': return closeSheet();
+    case 'pcat': ui.pcat = d.id || ''; return rerender();
+
+    // Start Workout flow
+    case 'swBegin': SW = swNew(); SW.step = 'wk'; return rerender();
+    case 'swWk': SW.wk = d.id; SW.step = 'unit'; return rerender();
+    case 'swUnit': SW.unit = d.id; SW.step = 'sleep'; return rerender();
+    case 'swSleepNext': SW.clk = null; SW.step = 'env'; return rerender();
+    case 'swBack': {
+      const order = ['start','wk','unit','sleep','env'];
+      SW.clk = null; SW.step = order[Math.max(0, order.indexOf(SW.step) - 1)];
+      return rerender();
+    }
+    case 'swStart': return startSession();
+    case 'clkOpen': SW.clk = d.k; SW.clkMode = 'h'; if (!SW[d.k]) SW[d.k] = clkDefault(d.k); return rerender();
+    case 'clkMode': SW.clkMode = d.m; return rerender();
+    case 'clkSet': { const t = SW[SW.clk]; if (!t) return; if (SW.clkMode === 'h') { t.h = +d.n; SW.clkMode = 'm'; } else t.m = +d.n; return rerender(); }
+    case 'clkAp': { const t = SW[SW.clk]; if (t) t.ap = d.p; return rerender(); }
+    case 'clkDone': SW.clk = null; return rerender();
+
+    // Active workout
+    case 'pickEx': ui.sheet = 'addEx'; ui.pcat = ''; return rerender();
+    case 'addEx': {
+      const s = active(), e = getEx(d.id); if (!s || !e) return;
+      s.entries.push({id: uid('en_'), exId: e.id, vid: '', lid: e.ladders[0] ? e.ladders[0].id : '', cfg: {}, sets: []});
+      audit('Added exercise', e.name); ui.sheet = null; save(); ui.pcat = ''; return rerender();
+    }
+    case 'setVar': { const s = active(), en = s && s.entries.find(x => x.id === d.eid); if (en) { en.vid = el.value; en.cfg = {}; save(); } return rerender(); }
+    case 'setLadder': { const s = active(), en = s && s.entries.find(x => x.id === d.eid); if (en) { en.lid = el.value; save(); } return rerender(); }
+    case 'setCfg': { const s = active(), en = s && s.entries.find(x => x.id === d.eid); if (en) { setCfgOption(en, d.cid, +d.oi); save(); } return rerender(); }
+    case 'log': return logSet(d.eid, +d.k, d.ok === undefined ? null : d.ok === '1');
+    case 'undo': {
+      const s = active(); if (!s) return;
+      let last = null, en = null;
+      s.entries.forEach(x => x.sets.forEach(st => { if (!last || st.ts > last.ts) { last = st; en = x; } }));
+      if (!last) return toast('Nothing to undo.');
+      en.sets = en.sets.filter(x => x.id !== last.id); audit('Undo last set', (getEx(en.exId) || {name: ''}).name); save(); toast('Last set removed.'); return rerender();
+    }
+    case 'delSet': return ask('Delete this set?', 'Delete', () => {
+      const s = active(), en = s && s.entries.find(x => x.id === d.eid); if (!en) return;
+      en.sets = en.sets.filter(x => x.id !== d.sid); audit('Deleted set', (getEx(en.exId) || {name: ''}).name);
+      save(); rerender();
+    });
+    case 'advance': {
+      const s = active(), en = s && s.entries.find(x => x.id === d.eid), e = en && getEx(en.exId);
+      const lad = e && en.lid ? ladderOf(e, en.lid) : null;
+      if (lad) advanceLadder(e, lad, +d.k);
+      ui.prompt = null; save(); return rerender();
+    }
+    case 'dismiss': ui.prompt = null; return rerender();
+    case 'rmEntry': {
+      const s = active(); if (!s) return;
+      const doIt = () => { s.entries = s.entries.filter(e => e.id !== d.eid); save(); rerender(); };
+      const en = s.entries.find(e => e.id === d.eid);
+      if (en && en.sets.length) return ask('This exercise has logged sets. Remove it anyway?', 'Remove', doIt);
+      return doIt();
+    }
+    case 'finish': return ask('Finish this workout?', 'Finish', () => {
+      const s = active(); if (!s) return;
+      s.status = 'done'; s.endedAt = new Date().toISOString(); ui.prompt = null;
+      audit('Finished workout', s.name); save(); go('history'); toast('Workout saved.');
+    });
+    case 'discard': return ask('Discard this workout and all its sets?', 'Discard', () => {
+      const s = active(); if (!s) return;
+      S.sessions = S.sessions.filter(x => x.id !== s.id); ui.prompt = null;
+      audit('Discarded workout', s.name); save(); rerender();
+    });
+
+    // Workouts
+    case 'newWk': WK = {name: '', items: []}; return go('cWorkout');
+    case 'wkTog': { const it = WK.items, i = it.indexOf(d.id); if (i >= 0) it.splice(i, 1); else it.push(d.id); return rerender(); }
+    case 'wkRm': WK.items = WK.items.filter(x => x !== d.id); return rerender();
+    case 'wkSave': {
+      const name = val('wkName');
+      if (!name) return toast('Name the workout.');
+      if (!WK.items.length) return toast('Add at least one exercise.');
+      S.workouts.push({id: uid('w_'), name, items: [...WK.items]});
+      audit('Saved workout', name); WK = null; save();
+      ui.libTab = 'wk'; go('library'); toast('Workout saved');
+      return;
+    }
+    case 'useWk': SW = swNew(); SW.wk = d.id; SW.step = 'unit'; return go('start');
+    case 'wkDel': return ask('Delete this workout? Past sessions are not affected.', 'Delete', () => {
+      S.workouts = S.workouts.filter(w => w.id !== d.id); audit('Deleted workout', d.id); save(); rerender();
+    });
+
+    // Library
+    case 'libTab': ui.libTab = d.id; ui.pcat = ''; return rerender();
+    case 'libBack':
+      if (ui.libTab === 'ex' && ui.pcat) { ui.pcat = ''; return rerender(); }
+      ui.libTab = ''; ui.pcat = ''; return rerender();
+    case 'libCat': ui.libTab = 'ex'; ui.pcat = d.id; return rerender();
+    case 'exOpen': return go('exDetail', d.id, 'library');
+    case 'dBack': { const e = getEx(ui.arg); ui.libTab = 'ex'; ui.pcat = e ? e.category : ''; return go('library', '', 'library'); }
+    case 'exDel': return ask('Delete this exercise? Logged sets stay in history.', 'Delete', () => {
+      const e = getEx(d.id); if (!e) return;
+      S.exercises = S.exercises.filter(x => x.id !== d.id);
+      S.workouts.forEach(w => { w.items = w.items.filter(i => i !== d.id); });
+      audit('Deleted exercise', e.name); save(); ui.libTab = ''; go('library');
+    });
+
+    // Exercise wizard
+    case 'newEx': ui.draft = newDraft(); return go('cEx');
+    case 'exNext': {
+      const d0 = ui.draft; if (!d0) return;
+      if (d0.step === 'name') { const n = val('exName'); if (!n) return toast('Enter a name.'); d0.name = n; d0.step = 'category'; return rerender(); }
+      if (d0.step === 'tracking') {
+        if (!d0.tracking) return toast('Tap a tracking type to select it.');
+        d0.step = d0.tracking === 'sets' ? 'n_sets' : d0.tracking === 'attempts' ? 'att' : 'd_cardio';
+        return rerender();
+      }
+      if (d0.step === 'rep_same') { const n = parseInt(val('exRepSame'), 10); if (!(n > 0)) return toast('Enter the reps for each set.'); d0.repSame = n; return exFinish(); }
+      if (d0.step === 'rep_custom') {
+        const arr = [];
+        for (let k = 0; k < d0.sets; k++) { const n = parseInt(val('exRep_' + k), 10); if (!(n > 0)) return toast(`Enter reps for set ${k + 1}.`); arr.push(n); }
+        d0.repList = arr; return exFinish();
+      }
+      if (d0.step === 'd_fields') { if (!d0.cardioFields.length) return toast('Pick at least one field.'); return exFinish(); }
+      if (d0.step === 'att') return exFinish();
+      return;
+    }
+    case 'wzBack': {
+      const d0 = ui.draft;
+      if (!d0 || d0.step === 'name') { ui.draft = null; return go('create'); }
+      d0.step = BACKSTEP[d0.step] || 'name';
+      return rerender();
+    }
+    case 'exCat': ui.draft.category = d.id; ui.draft.step = 'tracking'; return rerender();
+    case 'trk': { const d0 = ui.draft; if (d0.open !== d.id) d0.open = d.id; else d0.tracking = d.id; return rerender(); }
+    case 'exSets': ui.draft.sets = +d.n; ui.draft.step = 'rep_mode'; return rerender();
+    case 'exDSets': ui.draft.sets = +d.n; return exFinish();
+    case 'exRepMode': ui.draft.repMode = d.id; ui.draft.step = d.id === 'same' ? 'rep_same' : 'rep_custom'; return rerender();
+    case 'exFlag': {
+      const d0 = ui.draft, yes = d.v === '1';
+      if (d.f === 'cardio') { d0.cardio = yes; d0.step = yes ? 'd_fields' : 'd_weights'; }
+      else if (d.f === 'addWeight') { d0.addWeight = yes; d0.step = 'd_sets'; }
+      else if (d.f === 'addSets') { d0.addSets = yes; if (yes) d0.step = 'd_sets_n'; else return exFinish(); }
+      return rerender();
+    }
+    case 'cf': {
+      const arr = ui.draft.cardioFields, i = arr.indexOf(d.f);
+      if (el.checked && i < 0) arr.push(d.f);
+      if (!el.checked && i >= 0) arr.splice(i, 1);
+      return;
+    }
+
+    // Progressions
+    case 'pickVar': ui.arg = d.id; ui.newOpen = false; ui.editVar = null; ui.pcat = ''; return rerender();
+    case 'varNew': ui.newOpen = true; return rerender();
+    case 'varAdd': {
+      const e = getEx(ui.arg), n = val('varNew');
+      if (!n) return toast('Enter a name.');
+      e.variations.push({id: uid('v_'), name: n, configs: []});
+      audit('Added progression', n); ui.newOpen = false; save(); toast('Progression added'); return rerender(['varNew']);
+    }
+    case 'varCancel': ui.newOpen = false; ui.editVar = null; return rerender();
+    case 'varEdit': ui.editVar = d.id; return rerender();
+    case 'varSave': {
+      const v = getVar(getEx(ui.arg), d.id), n = val('vEdit-' + d.id);
+      if (v && n) v.name = n;
+      ui.editVar = null; save(); return rerender();
+    }
+    case 'varDel': return ask('Delete this progression and its configurations? Levels that use it are removed too.', 'Delete', () => {
+      const e = getEx(ui.arg); if (!e) return;
+      e.variations = e.variations.filter(v => v.id !== d.id);
+      pruneVid(e, d.id);
+      save(); rerender();
+    });
+
+    // Configurations
+    case 'cfgStart': return startCfg(d.id, d.id ? 'library' : '');
+    case 'cfgPickEx': { CF = ensureCF(d.id); CF.from = 'create'; return go('cfgApply', d.id); }
+    case 'cfgTgt': cfgTgt(d.id); return rerender();
+    case 'cfgTo': {
+      if (!CF || !CF.targets.length) return toast('Choose the whole exercise or at least one progression.');
+      return go('cfgBuild', CF.ex);
+    }
+    case 'optPhoto': {
+      if (!el.files[0] || !CF) return;
+      try { CF.photo = await compressImage(el.files[0], 512, 0.8); toast('Image ready.'); }
+      catch (err) { toast(err.message); }
+      return;
+    }
+    case 'optAdd': {
+      if (!CF) return;
+      const n = val('optName');
+      if (!n) return toast('Type the option name.');
+      if (CF.opts.length >= 5) return toast('Maximum 5 options.');
+      let photoId = null;
+      if (CF.photo) { photoId = uid('img_'); await DB.putBlob(photoId, CF.photo); CF.photo = null; }
+      CF.opts.push({name: n, photoId});
+      toast('Option added');
+      return rerender(['optName']);
+    }
+    case 'optRm': if (CF) CF.opts.splice(+d.i, 1); return rerender();
+    case 'cfgSave': {
+      const e = getEx(CF && CF.ex); if (!e) return;
+      CF.name = val('cfgName');
+      if (!CF.name) return toast('Name the configuration.');
+      if (CF.opts.length < 2) return toast('Add at least two options.');
+      const make = () => ({id: uid('c_'), name: CF.name, options: CF.opts.map(o => ({id: uid('o_'), name: o.name, photoId: o.photoId || null}))});
+      if (CF.targets.includes('base')) e.configs.push(make());
+      else CF.targets.forEach(id => { const v = getVar(e, id); if (v) v.configs.push(make()); });
+      audit('Added configuration', CF.name + ' · ' + e.name);
+      const eid = e.id;
+      CF = null; save();
+      go('exCfgs', eid);
+      toast('Configuration added');
+      return;
+    }
+    case 'cfgDel': return ask('Delete this configuration?', 'Delete', () => {
+      const e = getEx(d.eid); if (!e) return;
+      const t = d.tid === 'base' ? e : getVar(e, d.tid); if (!t) return;
+      t.configs = t.configs.filter(c => c.id !== d.id); save(); rerender();
+    });
+
+    // Levels: flow
+    case 'lsTap': {
+      if (!ui.info['s_' + d.id]) { ui.info['s_' + d.id] = true; return rerender(); }
+      startLD(d.arg, d.id);
+      return go('cLvlSetup', d.arg, ui.tab);
+    }
+    case 'ldMeasure': {
+      const e = getEx(LD && LD.ex); if (!e) return;
+      LD.measure = d.id;
+      LD.fields = d.id === 'cardio' ? (e.cardioFields.length ? e.cardioFields.slice() : ['seconds']) : [];
+      return rerender();
+    }
+    case 'ldLoad': LD.addLoad = d.v === '1'; return rerender();
+    case 'ldField': {
+      const i = LD.fields.indexOf(d.f);
+      if (i >= 0) LD.fields.splice(i, 1); else LD.fields.push(d.f);
+      LD.fields = Object.keys(CARDIO).filter(k => LD.fields.includes(k));
+      return rerender();
+    }
+    case 'ldCmp': LD.cmp = d.id; return rerender();
+    case 'ldVid': LD.vid = d.id; return rerender();
+    case 'ldNext': {
+      const e = getEx(LD && LD.ex); if (!e) return;
+      if (!LD.measure) return toast('Choose what is measured.');
+      if (LD.measure === 'cardio' && !LD.fields.length) return toast('Pick at least one field.');
+      if (LD.system === 'progression' && !e.variations.length) return toast('Add a progression first.');
+      LD.name = val('ldName');
+      return go('cLvlBuild', e.id, ui.tab);
+    }
+    case 'lvEdit': {
+      const e = getEx(ui.arg), lad = e && ladderOf(e, d.id); if (!lad) return;
+      editLD(e, lad);
+      return go('cLvlBuild', e.id, ui.tab);
+    }
+    case 'ladDel': {
+      const e = getEx(ui.arg), lad = e && ladderOf(e, d.id); if (!lad) return;
+      return ask('Delete this ladder and its progress? Logged sets stay in history.', 'Delete', () => {
+        e.ladders = e.ladders.filter(x => x.id !== lad.id);
+        dropProgress(lad.id);
+        audit('Deleted levels', lad.name); save(); rerender();
+      });
+    }
+
+    // Levels: builder
+    case 'stScope': ui.stScope = el.value; return rerender();
+    case 'lvStep': {
+      const L = LD; if (!L) return;
+      const r = readStep(L); if (r.err) return toast(r.err);
+      const clear = ['st_reps','st_succ','st_time','st_dist','st_spd','st_n','st_load'];
+      if (L.system === 'target') {
+        const name = val('lvName') || `Level ${L.levels.length + 1}`;
+        L.levels.push({id: uid('lv_'), name, vid: L.vid, steps: [r.step]});
+        toast('Level added');
+        return rerender(['lvName', ...clear]);
+      }
+      if (L.system === 'progression') {
+        const v = val('lvVid'); if (!v) return toast('Choose a progression first.');
+        L.cur.vid = v;
+      } else L.cur.vid = L.vid;
+      L.cur.name = val('lvName') || L.cur.name;
+      L.cur.steps.push(r.step);
+      return rerender(clear);
+    }
+    case 'lvStepDel': LD.cur.steps.splice(+d.i, 1); return rerender();
+    case 'lvFinish': { if (!LD || !commitCur(LD)) return; return rerender(['lvName','lvVid']); }
+    case 'lvMax': {
+      if (!LD) return;
+      LD.levels = [{id: uid('lv_'), name: 'Max test', vid: LD.vid, steps: [{id: uid('sp_'), scope: 'single', n: null, vals: {}}]}];
+      return act('lvSave', {}, el);
+    }
+    case 'lvDel': LD.levels.splice(+d.i, 1); return rerender();
+    case 'lvSave': {
+      const L = LD, e = L && getEx(L.ex);
+      if (!L || !e) return;
+      if (L.system !== 'max' && L.cur.steps.length && !commitCur(L)) return;
+      if (!L.levels.length) return toast('Add at least one level.');
+      const tab = ui.tab;
+      const lad = {
+        id: L.editId || uid('ld_'),
+        name: L.name || `${SYSTEMS[L.system].name}: ${measureTitle(L.measure)}`,
+        system: L.system, measure: L.measure, cmp: L.cmp, fields: L.fields.slice(),
+        addLoad: !!L.addLoad, vid: L.system === 'progression' ? '' : L.vid, levels: L.levels
+      };
+      e.ladders = e.ladders || [];
+      const i = e.ladders.findIndex(x => x.id === lad.id);
+      if (i >= 0) e.ladders[i] = lad; else e.ladders.push(lad);
+      audit('Saved levels', lad.name + ' · ' + e.name);
+      LD = null; save();
+      go('cLvl', e.id, tab);
+      return toast('Level saved');
+    }
+
+    // Categories
+    case 'catAdd': {
+      const n = val('catNew');
+      if (!n) return toast('Enter a category name.');
+      if (S.categories.some(c => c.toLowerCase() === n.toLowerCase())) return toast('That category already exists.');
+      S.categories.push(n); audit('Added category', n); save(); toast('Category added'); return rerender(['catNew']);
+    }
+    case 'catDel':
+      if (S.categories.length <= 1) return toast('Keep at least one category.');
+      S.categories = S.categories.filter(c => c !== d.id); save(); return rerender();
+
+    // History
+    case 'hOpen': ui.hOpen = ui.hOpen === d.id ? '' : d.id; return rerender();
+    case 'sessDel': return ask('Delete this session and its sets?', 'Delete', () => {
+      S.sessions = S.sessions.filter(x => x.id !== d.id); ui.hOpen = '';
+      audit('Deleted session', d.id); save(); rerender();
+    });
+
+    // Body weight
+    case 'bwSave': {
+      const date = val('bwDate'), n = parseFloat(val('bwVal')), u = val('bwUnit') || 'kg';
+      if (!date) return toast('Pick a date.');
+      if (!(n > 0)) return toast('Enter a weight.');
+      const rec = {date, kg: r2(toKg(n, u)), entered: n, unit: u};
+      const i = S.bodyWeight.findIndex(b => b.date === date);
+      if (i >= 0) { S.bodyWeight[i] = rec; audit('Overwrote body weight', date); }
+      else { S.bodyWeight.push(rec); audit('Added body weight', date); }
+      save(); toast('Saved'); return rerender(['bwVal']);
+    }
+    case 'bwDel': return ask('Delete the entry for ' + d.id + '?', 'Delete', () => {
+      S.bodyWeight = S.bodyWeight.filter(b => b.date !== d.id); audit('Deleted body weight', d.id); save(); rerender();
+    });
+
+    // Analytics
+    case 'anSet': ui.an[d.f] = el.value; return rerender();
+
+    // Settings
+    case 'thPreset': {
+      const p = PRESETS[d.id]; if (!p) return;
+      S.settings.theme = {...p}; S.settings.preset = d.id; applyTheme(); save();
+      return rerender(['th_p','th_s','th_a']);
+    }
+    case 'thApply': {
+      const p = val('th_p'), s2 = val('th_s'), a2 = val('th_a');
+      if (![p, s2, a2].every(validHex)) return toast('Use 6-digit HEX codes like #1B2413.');
+      S.settings.theme = {primary: p, secondary: s2, accent: a2};
+      S.settings.preset = Object.keys(PRESETS).find(k => PRESETS[k].primary === p && PRESETS[k].secondary === s2 && PRESETS[k].accent === a2) || 'custom';
+      applyTheme(); save(); toast('Theme applied.'); return rerender();
+    }
+    case 'thReset': S.settings.theme = {...PRESETS.smp}; S.settings.preset = 'smp'; applyTheme(); save(); return rerender(['th_p','th_s','th_a']);
+    case 'bgFile': return uploadBg(el.files[0]);
+    case 'bgRemove': return removeBg();
+    case 'shSave': S.settings.sheetUrl = val('shUrl'); S.settings.secret = val('shSecret'); save(); return toast('Saved on this phone.');
+    case 'shExport': return exportSheets();
+    case 'bkDown': return downloadBackup();
+    case 'bkRestore': return restoreBackup(el.files[0]);
+  }
+}
+document.addEventListener('click', e => {
+  if (e.target.id === 'ov') { closeSheet(); return; }
+  const t = e.target.closest('[data-a]');
+  if (t) act(t.dataset.a, t.dataset, t);
+});
+document.addEventListener('change', e => {
+  const t = e.target.closest('[data-ch]');
+  if (t) act(t.dataset.ch, t.dataset, t);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const map = {exName: 'exNext', varNew: 'varAdd', catNew: 'catAdd'};
+  const a = map[e.target.id];
+  if (a) { e.preventDefault(); act(a, {}, e.target); }
+});
+
+// ---------- Start ----------
+(async () => {
+  try {
+    await DB.open();
+    const saved = await DB.get('state2');
+    S = Object.assign(DEFAULTS(), saved || {});
+    normalizeState();
+    applyTheme(); await applyBg(); go('start');
+  } catch (e) {
+    $('app').insertAdjacentHTML('afterbegin', `<p class="warn">Storage could not open: ${h(e.message)}</p>`);
+  }
+})();
+</script>
+</body>
+</html>
